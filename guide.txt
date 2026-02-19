@@ -1,0 +1,69 @@
+STEP 0 – Project Setup
+
+1. Created project folder: chaiwala_api
+   Real World: Chai ki dukaan ka naam & jagah
+
+2. Created virtual environment (venv)
+   Real World: Alag kitchen jaha sirf is dukaan ki chai banti hai
+
+3. Activated venv
+   Real World: Gas on, kaam shuru
+
+Why venv?
+- No package conflict
+- Clean project
+- Industry standard
+
+STEP 1 – REST Basics
+
+REST = Representational State Transfer
+
+Client talks to server using:
+- GET    (data lana)
+- POST   (data bhejna)
+- PUT    (data update)
+- DELETE (data delete)
+
+Real World:
+Customer <-> Chaiwala
+JSON = order slip
+
+
+STEP 2 – Installed FastAPI & Uvicorn
+
+FastAPI: REST API framework
+Uvicorn: Server to run API
+
+Real World:
+FastAPI = Chai banana
+Uvicorn = Gas
+
+
+STEP 6 – Order Tracking
+
+orders = chaiwala ki order notebook
+order_id_counter = token machine
+
+Now every order has:
+- Unique ID
+- Status
+
+
+STEP 7 – SQLite Database
+
+Why SQLite?
+- Lightweight
+- No server needed
+- Perfect for learning & small apps
+
+chaiwala.db = digital order register
+
+STEP 9 – Pydantic Validation
+
+Pydantic ensures:
+- Correct data type
+- No empty values
+- Business rules enforced
+
+Acts like:
+Smart counter boy before order is accepted

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Track Your Chai ☕</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/track_order.css"
+
+</head>
+<body>
+    <div class="nav-bar">
+        <a href="/">🏠 Order Chai</a>
+        <a href="/track" class="active">📍 Track Order</a>
+        <a href="/admin">👑 Admin</a>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h1>📍 Track Your Chai</h1>
+            <p>Enter your order ID to see real-time updates</p>
+            
+            <div class="form-group">
+                <label for="orderId">Order ID:</label>
+                <input type="number" id="orderId" placeholder="e.g., 1" min="1">
+            </div>
+            
+            <button onclick="startTracking()" id="trackBtn">🔍 Track Order</button>
+            
+            <div class="auto-refresh">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="autoRefresh" checked>
+                    <span class="slider"></span>
+                </label>
+                <span class="auto-refresh-label">Auto-refresh every 3 seconds</span>
+            </div>
+            
+            <div id="trackingResult" style="display: none;">
+                <div class="tracking-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <div class="progress-steps">
+                        <div class="progress-step" id="stepPlaced">
+                            <div class="step-icon" id="iconPlaced">1</div>
+                            <div class="step-label" id="labelPlaced">Placed</div>
+                        </div>
+                        <div class="progress-step" id="stepPreparing">
+                            <div class="step-icon" id="iconPreparing">2</div>
+                            <div class="step-label" id="labelPreparing">Preparing</div>
+                        </div>
+                        <div class="progress-step" id="stepReady">
+                            <div class="step-icon" id="iconReady">3</div>
+                            <div class="step-label" id="labelReady">Ready</div>
+                        </div>
+                        <div class="progress-step" id="stepCompleted">
+                            <div class="step-icon" id="iconCompleted">4</div>
+                            <div class="step-label" id="labelCompleted">Completed</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="order-details" id="orderDetails">
+                    <!-- Order details will be populated here -->
+                </div>
+            </div>
+            
+            <div id="statusBox"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8000";
+        let intervalId = null;
+        let currentOrderId = null;
+
+        function getStatusProgress(status) {
+            const statusMap = {
+                'placed': 25,
+                'preparing': 50,
+                'ready': 75,
+                'completed': 100,
+                'cancelled': 0
+            };
+            return statusMap[status] || 0;
+        }
+
+        function updateProgressUI(status) {
+            // Reset all steps
+            const steps = ['Placed', 'Preparing', 'Ready', 'Completed'];
+            steps.forEach(step => {
+                const icon = document.getElementById(`icon${step}`);
+                const label = document.getElementById(`label${step}`);
+                icon.className = 'step-icon';
+                label.className = 'step-label';
+            });
+
+            // Update based on status
+            if (status === 'cancelled') {
+                document.getElementById('progressFill').style.width = '0%';
+                document.getElementById('iconPlaced').classList.add('active');
+                document.getElementById('labelPlaced').classList.add('active');
+                document.getElementById('labelPlaced').innerText = 'Cancelled';
+                return;
+            }
+
+            const progress = getStatusProgress(status);
+            document.getElementById('progressFill').style.width = `${progress}%`;
+
+            // Mark completed steps
+            if (status === 'placed' || status === 'preparing' || status === 'ready' || status === 'completed') {
+                document.getElementById('iconPlaced').classList.add('completed');
+                document.getElementById('labelPlaced').classList.add('active');
+            }
+            
+            if (status === 'preparing' || status === 'ready' || status === 'completed') {
+                document.getElementById('iconPreparing').classList.add('completed');
+                document.getElementById('labelPreparing').classList.add('active');
+            }
+            
+            if (status === 'ready' || status === 'completed') {
+                document.getElementById('iconReady').classList.add('completed');
+                document.getElementById('labelReady').classList.add('active');
+            }
+            
+            if (status === 'completed') {
+                document.getElementById('iconCompleted').classList.add('completed');
+                document.getElementById('labelCompleted').classList.add('active');
+            }
+
+            // Mark active step
+            if (status === 'placed') {
+                document.getElementById('iconPlaced').classList.add('active');
+            } else if (status === 'preparing') {
+                document.getElementById('iconPreparing').classList.add('active');
+            } else if (status === 'ready') {
+                document.getElementById('iconReady').classList.add('active');
+            } else if (status === 'completed') {
+                document.getElementById('iconCompleted').classList.add('active');
+            }
+        }
+
+        function formatDateTime(dateTimeStr) {
+            if (!dateTimeStr) return 'N/A';
+            const date = new Date(dateTimeStr);
+            return date.toLocaleString();
+        }
+
+        async function fetchOrderStatus(orderId) {
+            try {
+                const response = await fetch(`${API_BASE}/api/orders/${orderId}`);
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.detail || 'Order not found');
+                }
+
+                // Update progress UI
+                updateProgressUI(data.status);
+
+                // Update order details
+                const details = document.getElementById('orderDetails');
+                details.innerHTML = `
+                    <h3>Order #${data.id}</h3>
+                    <div class="detail-row">
+                        <span class="detail-label">Chai:</span>
+                        <span class="detail-value">${data.chai_name}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Quantity:</span>
+                        <span class="detail-value">${data.quantity} cup(s)</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Total:</span>
+                        <span class="detail-value">₹${data.total}</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Status:</span>
+                        <span class="detail-value"><span class="status-badge status-${data.status}">${data.status.toUpperCase()}</span></span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">Ordered at:</span>
+                        <span class="detail-value">${formatDateTime(data.created_at)}</span>
+                    </div>
+                    ${data.special_instructions ? `
+                    <div class="detail-row">
+                        <span class="detail-label">Instructions:</span>
+                        <span class="detail-value">${data.special_instructions}</span>
+                    </div>
+                    ` : ''}
+                `;
+
+                document.getElementById('trackingResult').style.display = 'block';
+                document.getElementById('statusBox').innerHTML = '';
+
+                // Stop polling if order is completed or cancelled and auto-refresh is off
+                if (data.status === 'completed' || data.status === 'cancelled') {
+                    if (intervalId && !document.getElementById('autoRefresh').checked) {
+                        clearInterval(intervalId);
+                        intervalId = null;
+                    }
+                }
+
+            } catch (error) {
+                document.getElementById('trackingResult').style.display = 'none';
+                document.getElementById('statusBox').innerHTML = `<div class="alert alert-error">❌ ${error.message}</div>`;
+                if (intervalId) {
+                    clearInterval(intervalId);
+                    intervalId = null;
+                }
+            }
+        }
+
+        function startTracking() {
+            const orderId = document.getElementById('orderId').value;
+            const trackBtn = document.getElementById('trackBtn');
+
+            if (!orderId) {
+                showError("Please enter an Order ID");
+                return;
+            }
+
+            // Clear old polling
+            if (intervalId) {
+                clearInterval(intervalId);
+                intervalId = null;
+            }
+
+            currentOrderId = orderId;
+            trackBtn.disabled = true;
+            trackBtn.innerText = "⏳ Tracking...";
+
+            // Initial fetch
+            fetchOrderStatus(orderId).finally(() => {
+                trackBtn.disabled = false;
+                trackBtn.innerText = "🔍 Track Order";
+            });
+
+            // Start polling if auto-refresh is enabled
+            if (document.getElementById('autoRefresh').checked) {
+                intervalId = setInterval(() => {
+                    if (currentOrderId) {
+                        fetchOrderStatus(currentOrderId);
+                    }
+                }, 3000);
+            }
+        }
+
+        function showError(message) {
+            document.getElementById('statusBox').innerHTML = `<div class="alert alert-error">❌ ${message}</div>`;
+        }
+
+        // Auto-refresh toggle
+        document.getElementById('autoRefresh').addEventListener('change', function(e) {
+            if (intervalId) {
+                clearInterval(intervalId);
+                intervalId = null;
+            }
+            
+            if (e.target.checked && currentOrderId) {
+                intervalId = setInterval(() => {
+                    fetchOrderStatus(currentOrderId);
+                }, 3000);
+            }
+        });
+
+        // Track on Enter key
+        document.getElementById('orderId').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                startTracking();
+            }
+        });
+    </script>
+</body>
+</html>

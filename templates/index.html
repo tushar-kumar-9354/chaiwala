@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChaiWala - Order Online ☕</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        .chai-emoji { font-size: 3em; }
+        .order-confirmation {
+            background: var(--success-green);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            margin-top: 20px;
+            display: none;
+        }
+        .order-confirmation.show {
+            display: block;
+            animation: slideIn 0.5s;
+        }
+    </style>
+</head>
+<body>
+    <div class="nav-bar">
+        <a href="/" class="active">🏠 Order Chai</a>
+        <a href="/track">📍 Track Order</a>
+        <a href="/admin">👑 Admin</a>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <div class="chai-emoji">☕</div>
+            <h1>ChaiWala Online Order</h1>
+            <p>Fresh chai delivered to your table in minutes!</p>
+            
+            <div class="menu-grid" id="menuGrid">
+                <!-- Menu items will be loaded here -->
+                <div class="loading">Loading menu...</div>
+            </div>
+
+            <form id="orderForm">
+                <div class="form-group">
+                    <label for="chai">Select Your Chai:</label>
+                    <select id="chai" required>
+                        <option value="">Choose a chai...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="qty">Quantity (cups):</label>
+                    <input type="number" id="qty" min="1" max="20" value="1" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="instructions">Special Instructions (optional):</label>
+                    <textarea id="instructions" placeholder="E.g., Less sugar, extra ginger..." rows="2"></textarea>
+                </div>
+
+                <div class="order-summary" id="orderSummary" style="display: none;">
+                    <h3>Order Summary</h3>
+                    <div class="order-summary-item">
+                        <span id="selectedChaiName"></span>
+                        <span id="itemPrice">₹0</span>
+                    </div>
+                    <div class="order-summary-item">
+                        <span>Quantity:</span>
+                        <span id="summaryQty">1</span>
+                    </div>
+                    <div class="order-summary-item total">
+                        <span>Total:</span>
+                        <span id="totalPrice">₹0</span>
+                    </div>
+                </div>
+
+                <button type="submit" id="placeOrderBtn">☕ Place Order</button>
+            </form>
+
+            <div id="result"></div>
+            <div class="order-confirmation" id="orderConfirmation">
+                <h3>✅ Order Placed Successfully!</h3>
+                <p>Your order ID: <strong id="orderIdDisplay"></strong></p>
+                <p>Track your order <a href="/track" style="color: white; text-decoration: underline;">here</a></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8000";
+        let menuData = [];
+
+        // Load menu on page load
+        async function loadMenu() {
+            try {
+                const response = await fetch(`${API_BASE}/api/menu?available_only=true`);
+                const data = await response.json();
+                menuData = data.menu;
+                
+                const menuGrid = document.getElementById("menuGrid");
+                const select = document.getElementById("chai");
+                
+                menuGrid.innerHTML = '';
+                select.innerHTML = '<option value="">Choose a chai...</option>';
+                
+                data.menu.forEach(item => {
+                    // Add to grid
+                    const menuItem = document.createElement("div");
+                    menuItem.className = "menu-item";
+                    menuItem.innerHTML = `
+                        <h4>${item.name}</h4>
+                        <div class="price">₹${item.price}</div>
+                        <div class="category">${item.category}</div>
+                        ${item.description ? `<p style="font-size: 0.9em; margin-top: 10px;">${item.description}</p>` : ''}
+                    `;
+                    menuItem.onclick = () => selectChai(item.name, item.price);
+                    menuGrid.appendChild(menuItem);
+                    
+                    // Add to select
+                    const option = document.createElement("option");
+                    option.value = item.name;
+                    option.setAttribute('data-price', item.price);
+                    option.innerText = `${item.name} - ₹${item.price}`;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                console.error("Error loading menu:", error);
+                document.getElementById("menuGrid").innerHTML = '<p style="color: red;">❌ Failed to load menu. Please refresh.</p>';
+            }
+        }
+
+        function selectChai(name, price) {
+            const select = document.getElementById("chai");
+            for (let option of select.options) {
+                if (option.value === name) {
+                    select.value = name;
+                    updateOrderSummary();
+                    break;
+                }
+            }
+            document.getElementById("orderSummary").style.display = 'block';
+        }
+
+        function updateOrderSummary() {
+            const select = document.getElementById("chai");
+            const qty = document.getElementById("qty").value;
+            const selectedOption = select.options[select.selectedIndex];
+            
+            if (selectedOption && selectedOption.value) {
+                const price = parseInt(selectedOption.getAttribute('data-price') || 0);
+                const total = price * qty;
+                
+                document.getElementById("selectedChaiName").innerText = selectedOption.value;
+                document.getElementById("itemPrice").innerText = `₹${price}`;
+                document.getElementById("summaryQty").innerText = qty;
+                document.getElementById("totalPrice").innerText = `₹${total}`;
+                document.getElementById("orderSummary").style.display = 'block';
+            } else {
+                document.getElementById("orderSummary").style.display = 'none';
+            }
+        }
+
+        // Place order
+        async function placeOrder(event) {
+            event.preventDefault();
+            
+            const chai = document.getElementById("chai").value;
+            const qty = document.getElementById("qty").value;
+            const instructions = document.getElementById("instructions").value;
+            const result = document.getElementById("result");
+            const orderBtn = document.getElementById("placeOrderBtn");
+            const confirmation = document.getElementById("orderConfirmation");
+
+            if (!chai) {
+                showAlert("Please select a chai", "error");
+                return;
+            }
+
+            if (!qty || qty <= 0) {
+                showAlert("Quantity must be greater than 0", "error");
+                return;
+            }
+
+            orderBtn.disabled = true;
+            orderBtn.innerText = "⏳ Placing order...";
+
+            try {
+                const response = await fetch(`${API_BASE}/api/orders`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        chai_name: chai,
+                        quantity: parseInt(qty),
+                        special_instructions: instructions || null
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    // Show success
+                    document.getElementById("orderIdDisplay").innerText = data.order_id;
+                    confirmation.classList.add("show");
+                    
+                    // Reset form
+                    document.getElementById("chai").value = "";
+                    document.getElementById("qty").value = "1";
+                    document.getElementById("instructions").value = "";
+                    document.getElementById("orderSummary").style.display = 'none';
+                    
+                    showAlert(data.message, "success");
+                    
+                    // Scroll to confirmation
+                    confirmation.scrollIntoView({ behavior: "smooth" });
+                } else {
+                    showAlert(data.detail || "Error placing order", "error");
+                }
+            } catch (error) {
+                showAlert("❌ Server error. Please try again.", "error");
+            } finally {
+                orderBtn.disabled = false;
+                orderBtn.innerText = "☕ Place Order";
+            }
+        }
+
+        function showAlert(message, type) {
+            const result = document.getElementById("result");
+            result.innerHTML = `<div class="alert alert-${type}">${message}</div>`;
+            setTimeout(() => {
+                result.innerHTML = '';
+            }, 5000);
+        }
+
+        // Event listeners
+        document.getElementById("orderForm").addEventListener("submit", placeOrder);
+        document.getElementById("chai").addEventListener("change", updateOrderSummary);
+        document.getElementById("qty").addEventListener("input", updateOrderSummary);
+
+        // Load menu when page loads
+        loadMenu();
+    </script>
+</body>
+</html>
